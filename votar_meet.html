@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Quebra-Gelo Ao Vivo - Aula IA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --orange: #F45905; --orange-text: #C44604; --warm: #FDE2CE; --ink: #0F172A; --paper: #FAF9F6; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Plus Jakarta Sans', -apple-system, sans-serif; background: var(--paper); color: var(--ink);
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px 16px;
+  }
+  .card {
+    width: 100%; max-width: 440px; background: #FFF; border: 2px solid var(--warm); border-radius: 24px;
+    padding: 26px 22px; box-shadow: 0 14px 36px rgba(15,23,42,0.08);
+  }
+  .k { font-size: 11.5px; font-weight: 900; text-transform: uppercase; letter-spacing: 0.1em; color: var(--orange-text); }
+  h1 { font-size: 24px; font-weight: 900; line-height: 1.15; margin-top: 6px; letter-spacing: -0.03em; }
+  p { font-size: 14px; color: #475569; margin-top: 8px; line-height: 1.45; font-weight: 600; }
+  .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+  .nbtn {
+    padding: 12px 0; border-radius: 12px; border: 2px solid #E2E8F0; background: var(--paper);
+    font-size: 17px; font-weight: 900; color: var(--ink); cursor: pointer; font-family: inherit;
+  }
+  .nbtn:active, .nbtn:hover { border-color: var(--orange); background: #FFF0E6; color: var(--orange-text); }
+  textarea {
+    width: 100%; margin-top: 14px; padding: 14px; border-radius: 14px; border: 2px solid #E2E8F0;
+    font-family: inherit; font-size: 15px; font-weight: 600; color: var(--ink); outline: none;
+  }
+  textarea:focus { border-color: var(--orange); }
+  .btn {
+    width: 100%; margin-top: 12px; padding: 15px; border-radius: 14px; border: none;
+    background: var(--ink); color: #FFF; font-family: inherit; font-size: 15px; font-weight: 900; cursor: pointer;
+  }
+  .btn:hover { background: var(--orange-text); }
+  .ok {
+    display: none; margin-top: 12px; padding: 11px; border-radius: 12px; background: #ECFDF5;
+    border: 1px solid #A7F3D0; color: #047857; font-size: 13.5px; font-weight: 800; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="k">Quebra-Gelo Ao Vivo &bull; Aula IA</div>
+  <h1>Mande sua resposta para o tel&atilde;o!</h1>
+  <p>Escreva abaixo (ou clique no n&uacute;mero na Rodada 2) &mdash; sua resposta aparece flutuando no fundo do slide.</p>
+  <textarea id="vm-txt" rows="3" maxlength="90" placeholder="Ex.: Pedi pra IA reescrever meu e-mail sem parecer bravo..."></textarea>
+  <button class="btn" onclick="window.vmSend()">Jogar no fundo do slide</button>
+
+  <div style="margin-top:16px;font-size:12px;font-weight:800;color:#64748B;">Atalho r&aacute;pido Rodada 2 (Espelho 1 a 4):</div>
+  <div class="nums">
+    <button class="nbtn" onclick="window.vmQuick('1 - Google melhorado')">1</button>
+    <button class="nbtn" onclick="window.vmQuick('2 - Copio e colo texto')">2</button>
+    <button class="nbtn" onclick="window.vmQuick('3 - Subo planilha/print')">3</button>
+    <button class="nbtn" onclick="window.vmQuick('4 - Ja criei Skill/App')">4</button>
+  </div>
+  <div class="ok" id="vm-ok">Foi pro tel&atilde;o! Olhe o fundo do slide.</div>
+</div>
+
+<script>
+/* ==========================================================================
+   AULA LIVE BRIDGE v4 - 100 participantes (Local BroadcastChannel + Supabase)
+   Preserva assinatura exata de window.AULA_LIVE da v3.
+   ES5 compativel com GAS/Caja (sem operadores modernos ou catch vazio).
+   ========================================================================== */
+(function() {
+  var CONFIG = {
+    SESSION_CODE: 'NATURA-IA-2026',
+    SUPABASE_URL: 'https://eplkxvevijdpoflwrmsk.supabase.co',
+    SUPABASE_ANON_KEY: 'sb_publishable_h7ErArrm-8RuK3j9txoN0g_ufakAIrN',
+    CAPACITY: 100
+  };
+
+  var STORAGE_KEY = 'aula_v3_live_' + CONFIG.SESSION_CODE;
+  var CHANNEL_NAME = 'aula_v3_ch_' + CONFIG.SESSION_CODE;
+  var bc = null;
+  var listeners = [];
+  var useSupabase = !!(CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY);
+
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      bc = new BroadcastChannel(CHANNEL_NAME);
+    }
+  } catch (_e) { bc = null; }
+
+  function defaultState() {
+    return {
+      activePoll: 'dor',
+      dor: [],
+      taste: { A: 0, B: 0, reasons: [] },
+      pratica: { v1: 0, v2: 0, insights: [] },
+      fechamento: { scores: [0, 0, 0, 0, 0], commitments: [] }
+    };
+  }
+
+  function loadLocal() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      var parsed = JSON.parse(raw);
+      if (!parsed || !parsed.taste || !parsed.pratica || !parsed.fechamento) return defaultState();
+      return parsed;
+    } catch (_e) {
+      return defaultState();
+    }
+  }
+
+  function saveLocal(st) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(st)); } catch (_e) {}
+    if (bc) {
+      try { bc.postMessage({ type: 'state', state: st }); } catch (_e) {}
+    }
+    notifyAll(st);
+  }
+
+  function notifyAll(st) {
+    for (var i = 0; i < listeners.length; i++) {
+      try { listeners[i](st); } catch (_e) {}
+    }
+  }
+
+  if (bc) {
+    bc.onmessage = function(ev) {
+      if (ev && ev.data && ev.data.type === 'state' && ev.data.state) {
+        notifyAll(ev.data.state);
+      }
+    };
+  }
+
+  window.addEventListener('storage', function(ev) {
+    if (ev && ev.key === STORAGE_KEY) {
+      notifyAll(loadLocal());
+    }
+  });
+
+  function sbRequest(method, path, body, cb) {
+    var xhr = new XMLHttpRequest();
+    xhr.open(method, CONFIG.SUPABASE_URL + '/rest/v1/' + path, true);
+    xhr.setRequestHeader('apikey', CONFIG.SUPABASE_ANON_KEY);
+    if (CONFIG.SUPABASE_ANON_KEY.indexOf('eyJ') === 0) {
+      xhr.setRequestHeader('Authorization', 'Bearer ' + CONFIG.SUPABASE_ANON_KEY);
+    }
+    xhr.setRequestHeader('Content-Type', 'application/json');
+    xhr.setRequestHeader('Prefer', 'return=minimal');
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState === 4 && cb) {
+        var data = null;
+        try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch (_e) {}
+        cb(xhr.status >= 200 && xhr.status < 300 ? null : xhr.status, data);
+      }
+    };
+    xhr.send(body ? JSON.stringify(body) : null);
+  }
+
+  var clearedAt = 0;
+
+  function pollSupabase() {
+    if (!useSupabase) return;
+    sbRequest('GET', 'aula_respostas?session_code=eq.' + encodeURIComponent(CONFIG.SESSION_CODE) + '&order=created_at.asc&limit=500', null, function(err, rows) {
+      if (err || !rows) return;
+      var st = defaultState();
+      var local = loadLocal();
+      st.activePoll = local.activePoll;
+      for (var i = 0; i < rows.length; i++) {
+        var r = rows[i];
+        var p = r.payload || {};
+        var ts = r.created_at ? Date.parse(r.created_at) : 0;
+        if (r.kind === 'state' && p.clearedAt && p.clearedAt > clearedAt) { clearedAt = p.clearedAt; }
+        if (r.kind === 'state' && p.activePoll) { st.activePoll = p.activePoll; }
+        if (ts && clearedAt && ts < clearedAt) continue;
+        if (r.kind === 'dor' && p.text) { st.dor.push({ id: r.id, text: p.text, ts: r.created_at }); }
+        else if (r.kind === 'taste') {
+          if (p.choice === 'A') st.taste.A++;
+          if (p.choice === 'B') st.taste.B++;
+          if (p.reason) st.taste.reasons.push(p.reason);
+        } else if (r.kind === 'pratica') {
+          if (p.stage === 'v1') st.pratica.v1++;
+          if (p.stage === 'v2') st.pratica.v2++;
+          if (p.insight) st.pratica.insights.push(p.insight);
+        } else if (r.kind === 'fechamento') {
+          var sc = parseInt(p.score, 10);
+          if (sc >= 1 && sc <= 5) st.fechamento.scores[sc - 1]++;
+          if (p.text) st.fechamento.commitments.push(p.text);
+        }
+      }
+      saveLocal(st);
+    });
+  }
+
+  if (useSupabase) {
+    setInterval(pollSupabase, 2500);
+    setTimeout(pollSupabase, 300);
+  }
+
+  function submitEvent(kind, payload) {
+    if (useSupabase) {
+      sbRequest('POST', 'aula_respostas', {
+        session_code: CONFIG.SESSION_CODE,
+        kind: kind,
+        payload: payload
+      }, function() { pollSupabase(); });
+      return;
+    }
+    var st = loadLocal();
+    if (kind === 'state' && payload && payload.activePoll) {
+      st.activePoll = payload.activePoll;
+    } else if (kind === 'dor' && payload && payload.text) {
+      st.dor.push({ id: String(Date.now()) + Math.random(), text: payload.text, ts: Date.now() });
+    } else if (kind === 'taste' && payload) {
+      if (payload.choice === 'A') st.taste.A++;
+      if (payload.choice === 'B') st.taste.B++;
+      if (payload.reason) st.taste.reasons.push(payload.reason);
+    } else if (kind === 'pratica' && payload) {
+      if (payload.stage === 'v1') st.pratica.v1++;
+      if (payload.stage === 'v2') st.pratica.v2++;
+      if (payload.insight) st.pratica.insights.push(payload.insight);
+    } else if (kind === 'fechamento' && payload) {
+      var sc = parseInt(payload.score, 10);
+      if (sc >= 1 && sc <= 5) st.fechamento.scores[sc - 1]++;
+      if (payload.text) st.fechamento.commitments.push(payload.text);
+    }
+    saveLocal(st);
+  }
+
+  function simulateDemo(kind) {
+    var st = loadLocal();
+    if (kind === 'dor') {
+      var samples = [
+        'Fechamento de ciclo em 4 planilhas cruzadas',
+        'PPT semanal de acompanhamento de Acelerador',
+        'Copiar tabela do Excel pro e-mail toda segunda',
+        'Consolidar respostas de 15 setores no braco',
+        'Relatorio de ruptura que leva 3 horas pra formatar',
+        'Apresentacao mensal que ninguem le ate o fim'
+      ];
+      for (var i = 0; i < samples.length; i++) {
+        st.dor.push({ id: 'sim_' + Date.now() + '_' + i, text: samples[i], ts: Date.now() });
+      }
+    } else if (kind === 'taste') {
+      st.taste.A += 8;
+      st.taste.B += 84;
+      st.taste.reasons.push('Hierarquia clara', 'Zero ruido visual', 'Foco no Acelerador', 'Acao em 3 segundos');
+    } else if (kind === 'pratica') {
+      st.pratica.v1 = Math.min(100, st.pratica.v1 + 78);
+      st.pratica.v2 = Math.min(100, st.pratica.v2 + 63);
+      st.pratica.insights.push(
+        'Tirei 4 graficos inuteis e deixei so o risco do Acelerador',
+        'Subi print do NATIVA como referencia e mudou da agua pro vinho',
+        'Pedi pra IA me explicar onde colar no index.html e rodou de primeira!'
+      );
+    } else if (kind === 'fechamento') {
+      st.fechamento.scores = [1, 2, 10, 36, 48];
+      st.fechamento.commitments.push(
+        'Transformar meu PPT de segunda em um painel HTML vivo',
+        'Criar um simulador simples de Acelerador pro meu time',
+        'Montar uma habilidade no Sheets pro meu relatorio de ciclo'
+      );
+    }
+    saveLocal(st);
+  }
+
+  function resetAll() {
+    clearedAt = Date.now();
+    if (useSupabase) {
+      submitEvent('state', { clearedAt: clearedAt });
+    }
+    saveLocal(defaultState());
+  }
+
+  window.AULA_LIVE = {
+    config: CONFIG,
+    isSupabase: function() { return useSupabase; },
+    getState: function() { return loadLocal(); },
+    setActivePoll: function(pollId) { submitEvent('state', { activePoll: pollId }); },
+    submit: submitEvent,
+    simulate: simulateDemo,
+    reset: resetAll,
+    subscribe: function(fn) {
+      listeners.push(fn);
+      try { fn(loadLocal()); } catch (_e) {}
+    }
+  };
+})();
+
+</script>
+<script>
+(function() {
+  function ok() {
+    var el = document.getElementById('vm-ok');
+    if (!el) return;
+    el.style.display = 'block';
+    setTimeout(function() { el.style.display = 'none'; }, 2200);
+  }
+  window.vmSend = function() {
+    var el = document.getElementById('vm-txt');
+    var t = el ? el.value.trim() : '';
+    if (!t || !window.AULA_LIVE) return;
+    window.AULA_LIVE.submit('dor', { text: t });
+    el.value = '';
+    ok();
+  };
+  window.vmQuick = function(label) {
+    if (!window.AULA_LIVE) return;
+    window.AULA_LIVE.submit('dor', { text: label });
+    ok();
+  };
+})();
+</script>
+</body>
+</html>
